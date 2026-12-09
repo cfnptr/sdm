@@ -193,6 +193,8 @@ sdm-cryptconfig has several command line switches, all of which are optional
 > Encryption feature configuration
 * --auto-encrypt devname -- Perform initramfs encryption automatically (non-stop) and use devname as scratch disk
 * --crypto cryptalgo -- Specify crypto algorithm (aes [D]) or xchacha|xchacha12|xchacha20 (use on Pi4 and earlier)
+* --key-size keybits -- Specify encryption key size in bits (512 [D]) or 256 (use on Pi4 and earlier) 
+* --mem-cost memkbs -- Specifies the memory cost for PBKDF in kilobytes (Set less than a target Pi total RAM size)
 * --keyfile keyfile -- Key file for USB-based key unlock. Create keydisk with sdm-make-luks-key. Required with --nopwd
 * --mapper cryptmapname -- Set cryptroot mapper name [Default: cryptroot]
 * --nbde-server http://<nbdeserver>:port -- Use Network Based Disk Encryption
@@ -203,6 +205,7 @@ sdm-cryptconfig has several command line switches, all of which are optional
 * --reboot -- Reboot the system (into initramfs) when sdm-cryptconfig is complete
 * --sdm -- sdm cryptroot plugin sets this
 * --tries n -- Specify number of unlock tries before giving up [Default: 0 (infinite)]
+* --fan-module modulename -- Specify additional case fan initramfs kernel module name (ex. pwm_fan, gpio_fan)
 
 The network configuration switches (dns, gateway, hostname, ipaddr, and mask) are only needed
 and should only be used if you know that the system is unable to get an IP address and network
@@ -550,7 +553,7 @@ echolog "sdm-cryptfs-cleanup: Starting; System will restart automatically when c
 echolog "sdm-cryptfs-cleanup: Clean up initramfs content"
 mv /etc/initramfs-tools/hooks/luks-hooks /etc/initramfs-tools/hooks/.sdm.luks-hooks.old
 # Leave bash in initramfs as required by sdmluksunlock
-grep -v -E "sdmcryptfs|mapper|lz4|sgdisk|/etc/sdm/assets/cryptroot" /etc/initramfs-tools/hooks/.sdm.luks-hooks.old > /etc/initramfs-tools/hooks/luks-hooks
+grep -v -E "resize2fs|fdisk|parted|dd|lsusb|lz4|sgdisk|sdmcryptfs|/etc/sdm/assets/cryptroot|/etc/sdmcryptctl" /etc/initramfs-tools/hooks/.sdm.luks-hooks.old > /etc/initramfs-tools/hooks/luks-hooks
 chmod 755 /etc/initramfs-tools/hooks/luks-hooks
 grep -q -s xsshbash:0 /etc/sdmcryptctl && [ -f /etc/dropbear/initramfs/dropbear.conf ] && sed -i "s/bash/cryptroot-unlock/" /etc/dropbear/initramfs/dropbear.conf
 rm -f /etc/initramfs-tools/scripts/local-top/sdm-autocrypt # Do this before update-initramfs
@@ -646,7 +649,7 @@ then
     echolog "sdm-cryptfs-cleanup: The system will restart in $secs seconds"
     sleep $secs
     echolog "sdm-cryptfs-cleanup: System restarting now"
-    #rm -f /usr/local/bin/sdm-cryptfs-cleanup
+    rm -f /usr/local/bin/sdm-cryptfs-cleanup
     sleep 2
     reboot
 else
@@ -670,33 +673,36 @@ function parsecmd() {
     do
 	case "${1,,}" in
 	    # 'shift 2' if switch has argument, else just 'shift'
-	    --authorized-keys) xauthkeys=$2 ; shift 2 ;;
-	    --auto-encrypt)    xautocrypt=$2 ; shift 2 ;;
-	    --crypto)          xcrypto=$2   ; shift 2 ;;
-	    --debug)           xdebug=1     ; shift 1 ;;
-	    --dns)             xdns=$2      ; shift 2 ;;
-	    --gateway)         xgateway=$2  ; shift 2 ;;
-	    --hostname)        xhostname=$2 ; shift 2 ;;
-	    --ipaddr)          xipaddr=$2   ; shift 2 ;;
-	    --keyfile)         xkeyfile=$2  ; shift 2 ;;
-	    --mapper)          xmapper=$2 ; shift 2 ;;
-	    --mask|--netmask)  xnetmask=$2  ; shift 2 ;;
+	    --authorized-keys) xauthkeys=$2   ; shift 2 ;;
+	    --auto-encrypt)    xautocrypt=$2  ; shift 2 ;;
+	    --crypto)          xcrypto=$2     ; shift 2 ;;
+	    --key-size)        xkeysize=$2    ; shift 2 ;;
+	    --mem-cost)        xmemcost=$2    ; shift 2 ;;
+	    --debug)           xdebug=1       ; shift 1 ;;
+	    --dns)             xdns=$2        ; shift 2 ;;
+	    --gateway)         xgateway=$2    ; shift 2 ;;
+	    --hostname)        xhostname=$2   ; shift 2 ;;
+	    --ipaddr)          xipaddr=$2     ; shift 2 ;;
+	    --keyfile)         xkeyfile=$2    ; shift 2 ;;
+	    --mapper)          xmapper=$2     ; shift 2 ;;
+	    --mask|--netmask)  xnetmask=$2    ; shift 2 ;;
 	    --nbde-server)     xnbdeserver=$2 ; shift 2 ;;
-	    --no-expand-root)  xnoexpand=1  ; shift 1 ;;
-	    --no-last-reboot)  xnolastrb=1  ; shift 1 ;;
-	    --nopwd)           xnopwd=1     ; shift 1 ;;
-	    --quiet)           xquiet=1     ; shift 1 ;;
-	    --reboot)          xreboot=1    ; shift 1 ;;
-	    --ssh)             xssh=1       ; shift 1 ;;
-	    --sshbash)         xsshbash=1   ; shift 1 ;;
-	    --sshport)         xsshport=$2  ; shift 2 ;;
+	    --no-expand-root)  xnoexpand=1    ; shift 1 ;;
+	    --no-last-reboot)  xnolastrb=1    ; shift 1 ;;
+	    --nopwd)           xnopwd=1       ; shift 1 ;;
+	    --quiet)           xquiet=1       ; shift 1 ;;
+	    --reboot)          xreboot=1      ; shift 1 ;;
+	    --ssh)             xssh=1         ; shift 1 ;;
+	    --sshbash)         xsshbash=1     ; shift 1 ;;
+	    --sshport)         xsshport=$2    ; shift 2 ;;
 	    --sshtimeout)      xsshtimeout=$2 ; shift 2 ;;
-	    --sdm)             xsdm=1       ; shift 1 ;;
-	    --tries)           xtries=$2    ; shift 2 ;;
-	    --unique-ssh)      xunique=1    ; shift 1 ;;
+	    --sdm)             xsdm=1         ; shift 1 ;;
+	    --tries)           xtries=$2      ; shift 2 ;;
+	    --unique-ssh)      xunique=1      ; shift 1 ;;
 	    --wifi-ssid)       xwifissid="$2" ; shift 2 ;;
-	    --wifi-password)   xwifipwd="$2" ; shift 2 ;;
-	    --wifi-use-psk)    xwifipsk=1   ; shift 1 ;;
+	    --wifi-password)   xwifipwd="$2"  ; shift 2 ;;
+	    --wifi-use-psk)    xwifipsk=1     ; shift 1 ;;
+	    --fan-module)      xfanmodule=$2  ; shift 2 ;;
 	    --)                shift ; break ;;
 	    -h|--help)         printhelp ; shift ; exit ;;
 	    *) errexit "? $0: Internal error" ;;
@@ -715,6 +721,8 @@ function parsecmd() {
 	[ $xnopwd -eq 0 ] && errexit "? --auto-encrypt requires --nopwd (and --keyfile)"
 	[ "$xkeyfile" == "" ] && errexit "? --autoencrypt requires --keyfile"
     fi
+    [[ "$xkeysize" != "" ]] && checknumeric $xkeysize "--key-size"
+    [[ "$xmemcost" != "" ]] && checknumeric $xmemcost "--mem-cost"
     [[ "$xtries" != "" ]] && checknumeric $xtries "--tries"
 }
 
@@ -746,7 +754,7 @@ esac
 
 echo "Run SDM auto-encryption script"
 
-sdmcryptfs $bootdisk $xuatoencrypt
+sdmcryptfs $bootdisk $xautocrypt
 EOF
 	chmod 755 /etc/initramfs-tools/scripts/local-top/sdm-autocrypt
     fi
@@ -874,6 +882,7 @@ aes_arm
 sha256
 nhpoly1305
 dm-crypt
+$xfanmodule
 EOF
 	    ;;
 	aes|aes-*)
@@ -886,6 +895,7 @@ aes_ce_cipher
 sha256_arm64
 cbc
 dm-crypt
+$xfanmodule
 EOF
 	    ;;
     esac
@@ -969,6 +979,8 @@ function doupdateconfig() {
 xauthkeys=""
 xautocrypt=""
 xcrypto=""
+xkeysize=""
+$xmemcost=""
 xdebug=0
 xdns=""
 xgateway=""
@@ -994,6 +1006,7 @@ xwifi=0
 xwifissid=""
 xwifipwd=""
 xwifipsk=0
+xfanmodule=""
 
 [[ ! $EUID -eq 0 ]] && errexit "? Please run as root: sudo $0 $*"
 
@@ -1006,6 +1019,8 @@ cryptolog "Command: $0 $*" noconsole
 
 [ "$xmapper" == "" ] && xmapper="cryptroot"
 [ "$xcrypto" == "" ] && xcrypto="aes"
+[ "$xkeysize" == "" ] && xkeysize="512"
+[ "$xmemcost" == "" ] && xmemcost="1048576"
 
 if [ "$xwifissid" != "" ]
 then
@@ -1026,8 +1041,9 @@ fi
 
 rm -f /etc/sdmcryptctl
 printf "# Runtime configuration for sdm-cryptconfig\n" >/etc/sdmcryptctl
-printf "mappername:$xmapper\nxcrypto:$xcrypto\nkeyfile:$xkeyfile\nxnopwd:$xnopwd\n" >> /etc/sdmcryptctl
+printf "mappername:$xmapper\nxcrypto:$xcrypto\nxkeysize:$xkeysize\nxmemcost:$xmemcost\nkeyfile:$xkeyfile\nxnopwd:$xnopwd\n" >> /etc/sdmcryptctl
 [ "$xnbdeserver" != "" ] && printf "nbdeserver:$xnbdeserver\n" >> /etc/sdmcryptctl
+[ "$xfanmodule" != "" ] && printf "fanmodule:$xfanmodule\n" >> /etc/sdmcryptctl
 
 if [ $xsdm -eq 0 ]
 then

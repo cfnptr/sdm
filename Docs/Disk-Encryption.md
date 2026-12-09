@@ -131,6 +131,8 @@ Switches to sdm-cryptconfig include:
 * `--auto-encrypt devname` &mdash; Perform the sdmcryptfs encryption process automatically. `devnam` is the device name (e.g., `/dev/sdc`) of the scratch disk on the system where the encryption will be done. Requires `--nopwd` and `--keyfile`
 * `--authorized-keys authkeyfile` &mdash; Specifies an SSH *authorized_keys* file to use in the initramfs. Required with `--ssh`
 * `--crypto crypt-type` &mdash; Specifies the encryption to use. `aes` used by default, which uses `aes-xts-plain64`. Use `xchacha` on Pi4 and earlier for best performance. See Encryption/Decryption performance comparison below.
+* `--key-size key-bits` &mdash; Specifies the encryption key size in bits. `512` used by default, which splits into two 256-bit keys with `aes-xts-plain64` algorithm. Use `256` on Pi4 and earlier for best performance.
+* `--mem-cost mem-kbs` &mdash; Specifies the memory cost for PBKDF in kilobytes. `1048576` used by default. Set cost less than a target Pi total RAM size.
 * `--dns dnsaddr` &mdash; Set IP Address of DNS server
 * `--gateway gatewayaddr` &mdash; Set IP address of gateway
 * `--hostname hostname` &mdash; Set hostname
@@ -154,6 +156,7 @@ Switches to sdm-cryptconfig include:
 * `--wifi-password` &mdash; Specify WiFi password for the WiFi connection
 * `--wifi-ssid` &mdash; Enable WiFi in initramfs and specify the connection's SSID (Requires: `--ssh`, `--authorized-keys`, and `--wifi-password`)
 * `--wifi-use-psk` &mdash; Convert WiFi password to a WPA hased PSK in wpa_supplicant.conf. The WiFi password is not recorded anywhere.
+* `--fan-module modulename` &mdash; Load additional case fan kernel module inside initramfs to reduce fan noise an wear during boot. (ex. pwm_fan, gpio_fan)
 
 The network configuration switches (`dns`, `gateway`, `hostname`, `ipaddr`, and `mask`) are only needed and should only be used if you know that the system is unable to get an IP address and network configuration information from the network (e.g., via DHCP). These settings are ONLY used in the initramfs if SSH is enabled and are not automatically removed.
 

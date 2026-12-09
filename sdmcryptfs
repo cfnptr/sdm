@@ -205,7 +205,7 @@ function wipescratch() {
     then
 	pmsg "> Write random data on '$sdisk'"
 	starttime="$(getcbbdate)"
-	dd bs=4k count=$partsize if=/dev/random of=$sdisk || errexit "? dd write random data error '$?'"
+	dd bs=4k count=$partsize if=/dev/urandom of=$sdisk || errexit "? dd write random data error '$?'"
 	pmsg "rootfs Wipe elapsed time: $(datediff "$starttime" "$(getcbbdate)")"
     else
 	pmsg "> Zap partitions on scratch disk '$sdisk'"
@@ -213,7 +213,7 @@ function wipescratch() {
 	pmsg "> The partition table on '$sdisk' has been zapped"
 	pmsg "> Scratch disk '$sdisk' still has unencrypted blocks of rootfs on the disk"
 	pmsg "  Clean it up after rootfs encryption completes if that concerns you"
-	pmsg "  One way: sudo dd bs=4k count=$partsize if=/dev/random of=$sdisk"
+	pmsg "  One way: sudo dd bs=4k count=$partsize if=/dev/urandom of=$sdisk"
     fi
 }
 
@@ -321,7 +321,7 @@ function cryptpart() {
 	    ;;
     esac
 
-    pmsg "Enable LUKS2 encryption on '$rootfs' with cipher '$cipher'"
+    pmsg "Enable LUKS2 encryption on '$rootfs' with cipher '$cipher' key size '$xkeysize' and '$xmemcost' memory cost"
     pmsg "Enabling encryption could take a while"
     pmsg "OK to ignore superblock signature warning"
     pmsg ""
@@ -338,7 +338,7 @@ function cryptpart() {
     else
 	while [ 0 ]
 	do
-	    cryptsetup luksFormat --type luks2 --cipher $cipher --hash sha256 --iter-time 5000 --key-size 256 --pbkdf argon2i $rootfs
+	    cryptsetup luksFormat --type luks2 --cipher $cipher --hash sha256 --iter-time 5000 --key-size $xkeysize --pbkdf argon2id --pbkdf-memory $xmemcost $rootfs
 	    sts=$?
 	    [ $sts -eq 0 ] && break
 	    cpoptions $sts || { pmsg "Exit sdmcryptfs" ; exit 1 ; }
@@ -525,6 +525,12 @@ xcrypto=""
 IFS=":" read lval xcrypto < <(grep xcrypto: /etc/sdmcryptctl)
 [ "$xcrypto" == "" ] && xcrypto="aes"
 [[ "aes|xchacha|xchacha12|xchacha20" =~ $xcrypto ]] || [[ "$xcrypto" =~ aes- ]] || errexit "? Unrecognized crypto '$xcrypto'"
+
+IFS=":" read lval xkeysize < <(grep xkeysize: /etc/sdmcryptctl)
+[ "$xkeysize" == "" ] && xkeysize="512"
+
+IFS=":" read lval xmemcost < <(grep xmemcost: /etc/sdmcryptctl)
+[ "$xmemcost" == "" ] && xmemcost="1048576"
 
 IFS=":" read lval xnopwd < <(grep xnopwd: /etc/sdmcryptctl)
 [ "$xnopwd" == "" ] && xnopwd=0
