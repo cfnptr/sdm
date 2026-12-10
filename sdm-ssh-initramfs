@@ -122,6 +122,7 @@ function doconfiginitramfs() {
 	sed -i "s#\#DROPBEAR_OPTIONS=\"\"#DROPBEAR_OPTIONS=\"-I 300 -j -k -s -p 22 -c cryptroot-unlock -r /etc/dropbear/dropbear_ed25519_host_key\"#" /etc/dropbear/initramfs/dropbear.conf
 	echo "> Copy authorized keys file from '$xauthkeys'"
 	cp $xauthkeys /etc/dropbear/initramfs/authorized_keys
+    chmod 600 /etc/dropbear/initramfs/authorized_keys
 	if [ $xunique -eq 0 ]
 	then
 	    echo "> Convert openSSH host key for use in dropbear/initramfs"

@@ -528,6 +528,7 @@ IFS=":" read lval xcrypto < <(grep xcrypto: /etc/sdmcryptctl)
 
 IFS=":" read lval xkeysize < <(grep xkeysize: /etc/sdmcryptctl)
 [ "$xkeysize" == "" ] && xkeysize="512"
+[ "$xcrypto" == *"chacha"* ] && xkeysize="256"
 
 IFS=":" read lval xmemcost < <(grep xmemcost: /etc/sdmcryptctl)
 [ "$xmemcost" == "" ] && xmemcost="1048576"

@@ -55,7 +55,7 @@ function getphrase() {
 	do
 	    read -s -p "$phrasetype passphrase: " phrase
 	    echo "" >/dev/tty
-	    [ "phrase" == "" ] || break
+	    [ "$phrase" == "" ] || break
 	done
 	while [ true ]
 	do

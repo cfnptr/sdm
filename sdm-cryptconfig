@@ -155,7 +155,7 @@ function getphrase() {
 	do
 	    read $silent -p "${pprompt}: " phrase
 	    [ "$silent" != "" ] && echo "" >/dev/tty
-	    [ "phrase" == "" ] || break
+	    [ "$phrase" == "" ] || break
 	done
 	while [ true ]
 	do
@@ -623,7 +623,7 @@ then
     if [ "$zkeyfile" == "" ]
     then
         luksupwd=$(systemd-ask-password "Enter LUKS unlock password for partition '$partition':")
-        printf "$luksupwd\n" | clevis luks bind -f -y -d $partition tang "{\"url\":\"$zurl\"}"
+        printf "%s\n" "$luksupwd" | clevis luks bind -f -y -d $partition tang "{\"url\":\"$zurl\"}"
     else
         clevis luks bind -f -y -k $zkeyfile -d $partition tang "{\"url\":\"$zurl\"}"
     fi
@@ -664,7 +664,7 @@ EOF
 
 function parsecmd() {
     local cmd="$1" args="$2"
-    local longopts="authorized-keys:,auto-encrypt:,crypto:,debug,dns:,gateway:,help,hostname:,ipaddr:,keyfile:,mapper:,mask:,nbde-server:,netmask:,no-expand-root,no-last-reboot,nopwd,ssh,sshbash,sshport:,sshtimeout:,reboot,sdm,tries:,unique-ssh,wifi-ssid:,wifi-password:,wifi-use-psk"
+    local longopts="authorized-keys:,auto-encrypt:,crypto:,key-size:,mem-cost:,debug,dns:,gateway:,help,hostname:,ipaddr:,keyfile:,mapper:,mask:,nbde-server:,netmask:,no-expand-root,no-last-reboot,nopwd,quiet,ssh,sshbash,sshport:,sshtimeout:,reboot,sdm,tries:,unique-ssh,wifi-ssid:,wifi-password:,wifi-use-psk,fan-module:"
 
     OARGS=$(getopt -o h --longoptions $longopts -n 'sdm' -- "$@")
     [ $? -ne 0 ] && errexit "? $cmd: Unable to parse command"
@@ -723,6 +723,8 @@ function parsecmd() {
     fi
     [[ "$xkeysize" != "" ]] && checknumeric $xkeysize "--key-size"
     [[ "$xmemcost" != "" ]] && checknumeric $xmemcost "--mem-cost"
+    [[ "$xsshport" != "" ]] && checknumeric $xsshport "--sshport"
+    [[ "$xsshtimeout" != "" ]] && checknumeric $xsshtimeout "--sshtimeout"
     [[ "$xtries" != "" ]] && checknumeric $xtries "--tries"
 }
 
@@ -925,6 +927,7 @@ EOF
 	sed -i "s#\#DROPBEAR_OPTIONS=\"\"#DROPBEAR_OPTIONS=\"-I $xsshtimeout -j -k -s -p $xsshport -c bash -r /etc/dropbear/dropbear_ed25519_host_key\"#" /etc/dropbear/initramfs/dropbear.conf
 	cryptolog "Copy authorized keys file from '$xauthkeys'" noconsole
 	cp $xauthkeys /etc/dropbear/initramfs/authorized_keys
+    chmod 600 /etc/dropbear/initramfs/authorized_keys
 	if [ $xunique -eq 0 ]
 	then
 	    cryptolog "Convert openSSH host key for use in dropbear/initramfs" noconsole
@@ -1032,6 +1035,11 @@ then
 fi
 
 [[ "aes|xchacha|xchacha12|xchacha20" =~ $xcrypto ]] || [[ "$xcrypto" =~ aes- ]] || errexit "? Unrecognized crypto '$xcrypto'; Supported --crypto cryptos: aes|xchacha|xchacha12|xchacha20"
+if [[ "$xcrypto" == *"chacha"* && "$xkeysize" -ne 256 ]]
+then
+    cryptolog "Forcing 256 bit key size for xchacha, the only supported" noconsole
+    xkeysize="256"
+fi
 if [ "$xkeyfile" != "" ]
 then
     mkdir -p /etc/sdm/assets/cryptroot
